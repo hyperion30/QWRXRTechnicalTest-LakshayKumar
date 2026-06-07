@@ -52,9 +52,17 @@ public class AndroidBlePeripheral : MonoBehaviour
         {
             lastStatus = status;
             Debug.Log("QWR BLE: " + status);
-            advertisingStarted =
-                status.Contains("advertising started") ||
-                status.Contains("peripheral started");
+            if (status.Contains("advertising started") ||
+                status.Contains("peripheral started"))
+            {
+                advertisingStarted = true;
+            }
+            else if (status.Contains("advertising failed") ||
+                status.Contains("Failed to start") ||
+                status.Contains("Missing Android BLE"))
+            {
+                advertisingStarted = false;
+            }
         }
 
         if (!advertisingStarted &&
@@ -82,6 +90,22 @@ public class AndroidBlePeripheral : MonoBehaviour
         nextStartRetryTime = Time.realtimeSinceStartup + 1f;
 #else
         Debug.Log("QWR BLE peripheral starts only in Android player builds.");
+#endif
+    }
+
+    public void SendState(string json)
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (peripheralClass == null || string.IsNullOrEmpty(json))
+        {
+            return;
+        }
+
+        peripheralClass.CallStatic(
+            "updateState",
+            json);
+#else
+        Debug.Log("QWR BLE state update: " + json);
 #endif
     }
 

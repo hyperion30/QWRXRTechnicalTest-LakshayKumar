@@ -35,9 +35,34 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    bluetoothService.addListener(syncPlayerPositionFromUnity);
+  }
+
+  @override
   void dispose() {
+    bluetoothService.removeListener(syncPlayerPositionFromUnity);
     bluetoothService.dispose();
     super.dispose();
+  }
+
+  void syncPlayerPositionFromUnity() {
+    final nextPlayerX = bluetoothService.playerGridX;
+    final nextPlayerY = bluetoothService.playerGridY;
+
+    if (nextPlayerX == null || nextPlayerY == null) {
+      return;
+    }
+
+    if (nextPlayerX == playerX && nextPlayerY == playerY) {
+      return;
+    }
+
+    setState(() {
+      playerX = nextPlayerX;
+      playerY = nextPlayerY;
+    });
   }
 
   Future<void> sendDestination() async {
@@ -58,11 +83,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     await bluetoothService.sendMessage(jsonMessage);
-
-    setState(() {
-      playerX = destinationX!;
-      playerY = destinationY!;
-    });
   }
 
   @override

@@ -7,9 +7,11 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattServer;
 import android.bluetooth.BluetoothGattServerCallback;
 import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
@@ -29,14 +31,20 @@ public final class QwrBlePeripheral {
     public static final String SERVICE_UUID = "f36a4f6d-8b70-4f7a-9d9f-5b7b2f1b9a10";
     public static final String COMMAND_CHARACTERISTIC_UUID = "96c4c447-0d7d-4f64-89f4-e4837f973f08";
     public static final String STATE_CHARACTERISTIC_UUID = "d1fa9f8f-39d2-4625-92a3-8888f855ec35";
+    private static final UUID CLIENT_CONFIG_DESCRIPTOR_UUID =
+            UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
     private static final String TAG = "QwrBlePeripheral";
 
     private static BluetoothGattServer gattServer;
     private static BluetoothLeAdvertiser advertiser;
+    private static BluetoothGattCharacteristic stateCharacteristic;
+    private static BluetoothDevice connectedDevice;
+    private static boolean stateNotificationsEnabled;
     private static final ConcurrentLinkedQueue<String> incomingMessages =
             new ConcurrentLinkedQueue<>();
     private static String lastStatus = "Idle";
+    private static String latestStateJson = "{}";
 
     private QwrBlePeripheral() {
     }
@@ -70,6 +78,9 @@ public final class QwrBlePeripheral {
                 gattServer = null;
             }
 
+            stateCharacteristic = null;
+            connectedDevice = null;
+            stateNotificationsEnabled = false;
             incomingMessages.clear();
         } catch (Exception exception) {
             Log.e(TAG, "Failed to stop QWR BLE peripheral.", exception);
@@ -82,6 +93,25 @@ public final class QwrBlePeripheral {
 
     public static String getLastStatus() {
         return lastStatus;
+    }
+
+    @SuppressLint("MissingPermission")
+    public static void updateState(String stateJson) {
+        latestStateJson = stateJson == null ? "{}" : stateJson;
+
+        if (stateCharacteristic == null ||
+                gattServer == null ||
+                connectedDevice == null ||
+                !stateNotificationsEnabled) {
+            return;
+        }
+
+        stateCharacteristic.setValue(latestStateJson.getBytes(StandardCharsets.UTF_8));
+        boolean notified =
+                gattServer.notifyCharacteristicChanged(connectedDevice, stateCharacteristic, false);
+        if (!notified) {
+            Log.w(TAG, "State notification was not accepted by Android BLE stack.");
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -110,12 +140,18 @@ public final class QwrBlePeripheral {
                                 BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
                         BluetoothGattCharacteristic.PERMISSION_WRITE);
 
-        BluetoothGattCharacteristic stateCharacteristic =
+        stateCharacteristic =
                 new BluetoothGattCharacteristic(
                         UUID.fromString(STATE_CHARACTERISTIC_UUID),
                         BluetoothGattCharacteristic.PROPERTY_READ |
                                 BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                         BluetoothGattCharacteristic.PERMISSION_READ);
+        stateCharacteristic.setValue(latestStateJson.getBytes(StandardCharsets.UTF_8));
+        stateCharacteristic.addDescriptor(
+                new BluetoothGattDescriptor(
+                        CLIENT_CONFIG_DESCRIPTOR_UUID,
+                        BluetoothGattDescriptor.PERMISSION_READ |
+                                BluetoothGattDescriptor.PERMISSION_WRITE));
 
         service.addCharacteristic(commandCharacteristic);
         service.addCharacteristic(stateCharacteristic);
@@ -212,6 +248,77 @@ public final class QwrBlePeripheral {
                         int status,
                         int newState) {
                     Log.i(TAG, "Connection state changed: " + newState);
+                    if (newState == BluetoothProfile.STATE_CONNECTED) {
+                        connectedDevice = device;
+                    } else if (connectedDevice != null &&
+                            connectedDevice.getAddress().equals(device.getAddress())) {
+                        connectedDevice = null;
+                        stateNotificationsEnabled = false;
+                    }
+                }
+
+                @Override
+                public void onCharacteristicReadRequest(
+                        BluetoothDevice device,
+                        int requestId,
+                        int offset,
+                        BluetoothGattCharacteristic characteristic) {
+                    if (!STATE_CHARACTERISTIC_UUID.equals(characteristic.getUuid().toString())) {
+                        sendGattResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null);
+                        return;
+                    }
+
+                    byte[] value = latestStateJson.getBytes(StandardCharsets.UTF_8);
+                    sendGattResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value);
+                }
+
+                @Override
+                public void onDescriptorReadRequest(
+                        BluetoothDevice device,
+                        int requestId,
+                        int offset,
+                        BluetoothGattDescriptor descriptor) {
+                    byte[] value = stateNotificationsEnabled ?
+                            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE :
+                            BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE;
+
+                    sendGattResponse(
+                            device,
+                            requestId,
+                            BluetoothGatt.GATT_SUCCESS,
+                            offset,
+                            value);
+                }
+
+                @Override
+                public void onDescriptorWriteRequest(
+                        BluetoothDevice device,
+                        int requestId,
+                        BluetoothGattDescriptor descriptor,
+                        boolean preparedWrite,
+                        boolean responseNeeded,
+                        int offset,
+                        byte[] value) {
+                    if (CLIENT_CONFIG_DESCRIPTOR_UUID.equals(descriptor.getUuid())) {
+                        descriptor.setValue(value);
+                        stateNotificationsEnabled =
+                                value != null &&
+                                        value.length > 0 &&
+                                        (value[0] & 0x01) != 0;
+                        connectedDevice = device;
+                        setStatus(stateNotificationsEnabled ?
+                                "State notifications enabled." :
+                                "State notifications disabled.");
+                    }
+
+                    if (responseNeeded) {
+                        sendGattResponse(
+                                device,
+                                requestId,
+                                BluetoothGatt.GATT_SUCCESS,
+                                offset,
+                                value);
+                    }
                 }
 
                 @Override
@@ -230,8 +337,8 @@ public final class QwrBlePeripheral {
                         setStatus("Received BLE command: " + message);
                     }
 
-                    if (responseNeeded && gattServer != null) {
-                        gattServer.sendResponse(
+                    if (responseNeeded) {
+                        sendGattResponse(
                                 device,
                                 requestId,
                                 BluetoothGatt.GATT_SUCCESS,
@@ -240,6 +347,17 @@ public final class QwrBlePeripheral {
                     }
                 }
             };
+
+    private static void sendGattResponse(
+            BluetoothDevice device,
+            int requestId,
+            int status,
+            int offset,
+            byte[] value) {
+        if (gattServer != null) {
+            gattServer.sendResponse(device, requestId, status, offset, value);
+        }
+    }
 
     private static void setStatus(String status) {
         lastStatus = status;

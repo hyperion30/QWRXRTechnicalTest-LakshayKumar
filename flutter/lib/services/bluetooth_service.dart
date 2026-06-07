@@ -4,9 +4,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart' as fbp;
 
+import '../models/position_data.dart';
+
 const String qwrServiceUuid = 'f36a4f6d-8b70-4f7a-9d9f-5b7b2f1b9a10';
 const String qwrCommandCharacteristicUuid =
     '96c4c447-0d7d-4f64-89f4-e4837f973f08';
+const String qwrStateCharacteristicUuid =
+    'd1fa9f8f-39d2-4625-92a3-8888f855ec35';
 
 class BleDeviceInfo {
   BleDeviceInfo(this.scanResult);
@@ -61,9 +65,12 @@ class BluetoothService extends ChangeNotifier {
   StreamSubscription<List<fbp.ScanResult>>? _scanResultsSubscription;
   StreamSubscription<bool>? _scanningSubscription;
   StreamSubscription<fbp.BluetoothConnectionState>? _connectionSubscription;
+  StreamSubscription<List<int>>? _stateSubscription;
 
   fbp.BluetoothDevice? _connectedDevice;
   fbp.BluetoothCharacteristic? _commandCharacteristic;
+  fbp.BluetoothCharacteristic? _stateCharacteristic;
+  PositionData? _latestPlayerPosition;
   bool _isScanning = false;
   bool _isConnecting = false;
   String _status = 'Bluetooth idle';
@@ -77,6 +84,16 @@ class BluetoothService extends ChangeNotifier {
   bool get isConnected => _connectedDevice != null;
 
   String get status => _status;
+
+  PositionData? get latestPlayerPosition => _latestPlayerPosition;
+
+  int? get playerGridX => _latestPlayerPosition == null
+      ? null
+      : _latestPlayerPosition!.gridX ?? _worldToGrid(_latestPlayerPosition!.x);
+
+  int? get playerGridY => _latestPlayerPosition == null
+      ? null
+      : _latestPlayerPosition!.gridY ?? _worldToGrid(_latestPlayerPosition!.z);
 
   String get connectedDeviceName =>
       _connectedDevice?.platformName.isNotEmpty == true
@@ -134,12 +151,16 @@ class BluetoothService extends ChangeNotifier {
         if (state == fbp.BluetoothConnectionState.disconnected) {
           _connectedDevice = null;
           _commandCharacteristic = null;
+          _stateCharacteristic = null;
+          _stateSubscription?.cancel();
+          _stateSubscription = null;
           _setStatus('Disconnected');
         }
       });
 
       final services = await deviceInfo.device.discoverServices();
       _commandCharacteristic = _findCommandCharacteristic(services);
+      _stateCharacteristic = _findStateCharacteristic(services);
 
       if (_commandCharacteristic == null) {
         await deviceInfo.device.disconnect();
@@ -148,10 +169,15 @@ class BluetoothService extends ChangeNotifier {
         return;
       }
 
+      await _subscribeToStateUpdates();
+
       _setStatus('Connected to ${deviceInfo.name}');
     } catch (error) {
       _connectedDevice = null;
       _commandCharacteristic = null;
+      _stateCharacteristic = null;
+      _stateSubscription?.cancel();
+      _stateSubscription = null;
       _setStatus('Connection failed: $error');
     } finally {
       _isConnecting = false;
@@ -168,6 +194,9 @@ class BluetoothService extends ChangeNotifier {
     await device.disconnect();
     _connectedDevice = null;
     _commandCharacteristic = null;
+    _stateCharacteristic = null;
+    await _stateSubscription?.cancel();
+    _stateSubscription = null;
     _setStatus('Disconnected');
   }
 
@@ -195,6 +224,19 @@ class BluetoothService extends ChangeNotifier {
   fbp.BluetoothCharacteristic? _findCommandCharacteristic(
     List<fbp.BluetoothService> services,
   ) {
+    return _findCharacteristic(services, qwrCommandCharacteristicUuid);
+  }
+
+  fbp.BluetoothCharacteristic? _findStateCharacteristic(
+    List<fbp.BluetoothService> services,
+  ) {
+    return _findCharacteristic(services, qwrStateCharacteristicUuid);
+  }
+
+  fbp.BluetoothCharacteristic? _findCharacteristic(
+    List<fbp.BluetoothService> services,
+    String characteristicUuid,
+  ) {
     for (final service in services) {
       if (service.serviceUuid.str.toLowerCase() !=
           qwrServiceUuid.toLowerCase()) {
@@ -203,13 +245,52 @@ class BluetoothService extends ChangeNotifier {
 
       for (final characteristic in service.characteristics) {
         if (characteristic.characteristicUuid.str.toLowerCase() ==
-            qwrCommandCharacteristicUuid.toLowerCase()) {
+            characteristicUuid.toLowerCase()) {
           return characteristic;
         }
       }
     }
 
     return null;
+  }
+
+  Future<void> _subscribeToStateUpdates() async {
+    final characteristic = _stateCharacteristic;
+    if (characteristic == null) {
+      _setStatus('QWR state characteristic not found');
+      return;
+    }
+
+    _stateSubscription?.cancel();
+    _stateSubscription = characteristic.onValueReceived.listen(
+      _handleStateUpdate,
+    );
+
+    if (characteristic.properties.read) {
+      _handleStateUpdate(await characteristic.read());
+    }
+
+    if (characteristic.properties.notify) {
+      await characteristic.setNotifyValue(true);
+    }
+  }
+
+  void _handleStateUpdate(List<int> value) {
+    if (value.isEmpty) {
+      return;
+    }
+
+    try {
+      final decoded = jsonDecode(utf8.decode(value));
+      if (decoded is! Map<String, dynamic>) {
+        return;
+      }
+
+      _latestPlayerPosition = PositionData.fromJson(decoded);
+      notifyListeners();
+    } catch (error) {
+      _setStatus('State update parse failed: $error');
+    }
   }
 
   void _handleScanResults(List<fbp.ScanResult> results) {
@@ -238,11 +319,16 @@ class BluetoothService extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _worldToGrid(double coordinate) {
+    return (coordinate + 10).round().clamp(0, 19).toInt();
+  }
+
   @override
   void dispose() {
     _scanResultsSubscription?.cancel();
     _scanningSubscription?.cancel();
     _connectionSubscription?.cancel();
+    _stateSubscription?.cancel();
     super.dispose();
   }
 }

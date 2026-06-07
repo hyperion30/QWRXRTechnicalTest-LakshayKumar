@@ -12,7 +12,7 @@ PlayerSettings:
   targetDevice: 2
   useOnDemandResources: 0
   accelerometerFrequency: 60
-  companyName: DefaultCompany
+  companyName: QWR
   productName: QWRXRTechnicalTest-LakshayKumar
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
@@ -142,7 +142,9 @@ PlayerSettings:
   visionOSBundleVersion: 1.0
   tvOSBundleVersion: 1.0
   bundleVersion: 1.0
-  preloadedAssets: []
+  preloadedAssets:
+  - {fileID: -7359024133291345843, guid: 84cf259ec3b0c9a428d9609ce5ee4b31, type: 2}
+  - {fileID: -85903285557036332, guid: 77e26491af9cbd54f9d25c01ed2b9290, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   m_HolographicPauseOnTrackingLoss: 1
@@ -164,7 +166,7 @@ PlayerSettings:
   androidMaxAspectRatio: 2.1
   applicationIdentifier:
     Android: com.qwr.assignment
-    Standalone: com.DefaultCompany.QWRXRTechnicalTest-LakshayKumar
+    Standalone: com.qwr.assignment
   buildNumber:
     Standalone: 0
     VisionOS: 0
