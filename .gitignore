@@ -1,0 +1,58 @@
+# Unity
+unity/Library/
+unity/Temp/
+unity/Obj/
+unity/Build/
+unity/Builds/
+unity/Logs/
+unity/UserSettings/
+unity/MemoryCaptures/
+unity/Recordings/
+unity/.vs/
+unity/*.csproj
+unity/*.sln
+unity/*.suo
+unity/*.user
+unity/*.userprefs
+unity/*.pidb
+unity/*.booproj
+unity/*.svd
+unity/*.pdb
+unity/*.mdb
+unity/sysinfo.txt
+
+# Unity generated Android/Gradle
+unity/ExportedObj/
+unity/.gradle/
+unity/gradleOut/
+
+# Flutter / Dart
+flutter/.dart_tool/
+flutter/.flutter-plugins
+flutter/.flutter-plugins-dependencies
+flutter/.packages
+flutter/build/
+flutter/coverage/
+flutter/pubspec.lock
+
+# Flutter platform/editor noise
+flutter/android/.gradle/
+flutter/android/local.properties
+flutter/android/app/debug/
+flutter/android/app/profile/
+flutter/android/app/release/
+flutter/ios/Flutter/ephemeral/
+flutter/ios/Pods/
+flutter/macos/Flutter/ephemeral/
+flutter/windows/flutter/ephemeral/
+flutter/linux/flutter/ephemeral/
+
+# IDE / OS
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
