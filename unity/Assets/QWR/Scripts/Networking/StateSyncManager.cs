@@ -60,10 +60,6 @@ public class StateSyncManager : MonoBehaviour
         string json =
             "{\"gx\":" + playerCell.x + ",\"gy\":" + playerCell.y + "}";
 
-        Debug.Log(
-            "STATE UPDATE: " +
-            json);
-
         if (blePeripheral != null)
         {
             blePeripheral.SendState(json);
