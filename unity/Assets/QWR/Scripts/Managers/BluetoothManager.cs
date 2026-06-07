@@ -10,11 +10,18 @@ public class BluetoothManager : MonoBehaviour
 
     public GridManager gridManager;
 
+    public StateSyncManager stateSyncManager;
+
     private void Awake()
     {
         if (gridManager == null)
         {
             gridManager = FindObjectOfType<GridManager>();
+        }
+
+        if (stateSyncManager == null)
+        {
+            stateSyncManager = FindObjectOfType<StateSyncManager>();
         }
     }
 
@@ -62,6 +69,10 @@ public class BluetoothManager : MonoBehaviour
                 $"Destination cell is blocked: " +
                 $"({command.x}, {command.y})");
 
+            SendPathState(
+                "blocked",
+                null);
+
             return;
         }
 
@@ -84,10 +95,30 @@ public class BluetoothManager : MonoBehaviour
             Debug.LogWarning(
                 "No path found");
 
+            SendPathState(
+                "no_path",
+                null);
+
             return;
         }
 
+        SendPathState(
+            "path",
+            path);
+
         characterMover.MoveAlongPath(
             path);
+    }
+
+    void SendPathState(
+        string status,
+        List<Node> path)
+    {
+        if (stateSyncManager != null)
+        {
+            stateSyncManager.SendPathState(
+                status,
+                path);
+        }
     }
 }

@@ -102,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     playerX: playerX,
                     playerY: playerY,
                     obstacles: bluetoothService.obstacles,
+                    pathCells: bluetoothService.pathCells,
                     destinationX: destinationX,
                     destinationY: destinationY,
                     onCellTapped: (x, y) {
@@ -131,6 +132,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         "($destinationX, "
                         "$destinationY)",
             ),
+
+            if (bluetoothService.pathStatus.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text("Path: ${bluetoothService.pathStatus}"),
+              ),
 
             const SizedBox(height: 20),
 

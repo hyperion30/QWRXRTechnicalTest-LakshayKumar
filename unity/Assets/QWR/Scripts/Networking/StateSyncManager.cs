@@ -70,6 +70,51 @@ public class StateSyncManager : MonoBehaviour
         }
     }
 
+    public void SendPathState(
+        string status,
+        System.Collections.Generic.List<Node> path)
+    {
+        StringBuilder builder =
+            new StringBuilder();
+
+        builder
+            .Append("{\"status\":\"")
+            .Append(status)
+            .Append("\",\"path\":[");
+
+        if (path != null)
+        {
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (i > 0)
+                {
+                    builder.Append(",");
+                }
+
+                builder
+                    .Append("[")
+                    .Append(path[i].GridX)
+                    .Append(",")
+                    .Append(path[i].GridY)
+                    .Append("]");
+            }
+        }
+
+        builder.Append("]}");
+
+        string json =
+            builder.ToString();
+
+        Debug.Log(
+            "PATH UPDATE: " +
+            json);
+
+        if (blePeripheral != null)
+        {
+            blePeripheral.SendState(json);
+        }
+    }
+
     void SendMapState()
     {
         if (gridManager == null)

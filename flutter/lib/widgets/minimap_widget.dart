@@ -10,6 +10,7 @@ class MinimapWidget extends StatelessWidget {
   final int? destinationY;
 
   final List<ObstacleData> obstacles;
+  final List<ObstacleData> pathCells;
 
   final Function(int x, int y) onCellTapped;
 
@@ -19,6 +20,7 @@ class MinimapWidget extends StatelessWidget {
     required this.playerX,
     required this.playerY,
     required this.obstacles,
+    required this.pathCells,
     required this.onCellTapped,
     this.destinationX,
     this.destinationY,
@@ -36,20 +38,19 @@ class MinimapWidget extends StatelessWidget {
         int x = index % gridSize;
         int y = index ~/ gridSize;
 
-        bool isPlayer =
-            x == playerX &&
-            y == playerY;
+        bool isPlayer = x == playerX && y == playerY;
 
-        bool isDestination =
-            x == destinationX &&
-            y == destinationY;
+        bool isDestination = x == destinationX && y == destinationY;
 
-        bool isObstacle =
-            obstacles.any(
-              (o) => o.x == x && o.y == y,
-            );
+        bool isObstacle = obstacles.any((o) => o.x == x && o.y == y);
+
+        bool isPath = pathCells.any((cell) => cell.x == x && cell.y == y);
 
         Color color = Colors.white;
+
+        if (isPath) {
+          color = Colors.amber;
+        }
 
         if (isObstacle) {
           color = Colors.red;
@@ -65,10 +66,7 @@ class MinimapWidget extends StatelessWidget {
           onTap: () {
             onCellTapped(x, y);
           },
-          child: Container(
-            margin: const EdgeInsets.all(1),
-            color: color,
-          ),
+          child: Container(margin: const EdgeInsets.all(1), color: color),
         );
       },
     );

@@ -75,11 +75,13 @@ class BluetoothService extends ChangeNotifier {
   fbp.BluetoothCharacteristic? _mapCharacteristic;
   PositionData? _latestPlayerPosition;
   List<ObstacleData> _obstacles = [];
+  List<ObstacleData> _pathCells = [];
   int _gridWidth = 20;
   int _gridHeight = 20;
   bool _isScanning = false;
   bool _isConnecting = false;
   String _status = 'Bluetooth idle';
+  String _pathStatus = '';
 
   List<BleDeviceInfo> get devices => List.unmodifiable(_devices);
 
@@ -95,7 +97,11 @@ class BluetoothService extends ChangeNotifier {
 
   List<ObstacleData> get obstacles => List.unmodifiable(_obstacles);
 
+  List<ObstacleData> get pathCells => List.unmodifiable(_pathCells);
+
   int get gridSize => _gridWidth;
+
+  String get pathStatus => _pathStatus;
 
   int? get playerGridX => _latestPlayerPosition == null
       ? null
@@ -166,6 +172,8 @@ class BluetoothService extends ChangeNotifier {
           _commandCharacteristic = null;
           _stateCharacteristic = null;
           _mapCharacteristic = null;
+          _pathCells = [];
+          _pathStatus = '';
           _stateSubscription?.cancel();
           _stateSubscription = null;
           _setStatus('Disconnected');
@@ -193,6 +201,8 @@ class BluetoothService extends ChangeNotifier {
       _commandCharacteristic = null;
       _stateCharacteristic = null;
       _mapCharacteristic = null;
+      _pathCells = [];
+      _pathStatus = '';
       _stateSubscription?.cancel();
       _stateSubscription = null;
       _setStatus('Connection failed: $error');
@@ -213,6 +223,8 @@ class BluetoothService extends ChangeNotifier {
     _commandCharacteristic = null;
     _stateCharacteristic = null;
     _mapCharacteristic = null;
+    _pathCells = [];
+    _pathStatus = '';
     await _stateSubscription?.cancel();
     _stateSubscription = null;
     _setStatus('Disconnected');
@@ -323,7 +335,14 @@ class BluetoothService extends ChangeNotifier {
         return;
       }
 
-      _latestPlayerPosition = PositionData.fromJson(decoded);
+      if (decoded.containsKey('gx') || decoded.containsKey('x')) {
+        _latestPlayerPosition = PositionData.fromJson(decoded);
+      }
+
+      if (decoded.containsKey('path') || decoded.containsKey('status')) {
+        _handlePathSnapshot(decoded);
+      }
+
       notifyListeners();
     } catch (error) {
       _setStatus('State update parse failed: $error');
@@ -367,6 +386,32 @@ class BluetoothService extends ChangeNotifier {
     _gridHeight = height;
     _obstacles = parsedObstacles;
     notifyListeners();
+  }
+
+  void _handlePathSnapshot(Map<String, dynamic> decoded) {
+    _pathStatus = decoded['status'] as String? ?? '';
+
+    final rawPath = decoded['path'];
+    final parsedPath = <ObstacleData>[];
+    if (rawPath is List) {
+      for (final rawCell in rawPath) {
+        if (rawCell is! List || rawCell.length < 2) {
+          continue;
+        }
+
+        final x = rawCell[0];
+        final y = rawCell[1];
+        if (x is! num || y is! num) {
+          continue;
+        }
+
+        parsedPath.add(
+          ObstacleData(x: x.toInt(), y: _unityYToDisplay(y.toInt())),
+        );
+      }
+    }
+
+    _pathCells = parsedPath;
   }
 
   void _handleScanResults(List<fbp.ScanResult> results) {
