@@ -125,6 +125,16 @@ public class GridManager : MonoBehaviour
         get { return grid; }
     }
 
+    public int GridSizeX
+    {
+        get { return gridSizeX; }
+    }
+
+    public int GridSizeY
+    {
+        get { return gridSizeY; }
+    }
+
     private void OnDrawGizmos()
     {
         if (grid == null)

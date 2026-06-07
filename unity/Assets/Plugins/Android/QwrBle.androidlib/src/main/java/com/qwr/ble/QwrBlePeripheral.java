@@ -31,6 +31,7 @@ public final class QwrBlePeripheral {
     public static final String SERVICE_UUID = "f36a4f6d-8b70-4f7a-9d9f-5b7b2f1b9a10";
     public static final String COMMAND_CHARACTERISTIC_UUID = "96c4c447-0d7d-4f64-89f4-e4837f973f08";
     public static final String STATE_CHARACTERISTIC_UUID = "d1fa9f8f-39d2-4625-92a3-8888f855ec35";
+    public static final String MAP_CHARACTERISTIC_UUID = "c7153b8f-2f74-4a10-9367-41b2b72ddf6d";
     private static final UUID CLIENT_CONFIG_DESCRIPTOR_UUID =
             UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
@@ -45,6 +46,7 @@ public final class QwrBlePeripheral {
             new ConcurrentLinkedQueue<>();
     private static String lastStatus = "Idle";
     private static String latestStateJson = "{}";
+    private static String latestMapJson = "{\"w\":20,\"h\":20,\"o\":[]}";
 
     private QwrBlePeripheral() {
     }
@@ -114,6 +116,10 @@ public final class QwrBlePeripheral {
         }
     }
 
+    public static void updateMap(String mapJson) {
+        latestMapJson = mapJson == null ? "{\"w\":20,\"h\":20,\"o\":[]}" : mapJson;
+    }
+
     @SuppressLint("MissingPermission")
     private static void startGattServer(Context context) {
         BluetoothManager bluetoothManager =
@@ -153,8 +159,16 @@ public final class QwrBlePeripheral {
                         BluetoothGattDescriptor.PERMISSION_READ |
                                 BluetoothGattDescriptor.PERMISSION_WRITE));
 
+        BluetoothGattCharacteristic mapCharacteristic =
+                new BluetoothGattCharacteristic(
+                        UUID.fromString(MAP_CHARACTERISTIC_UUID),
+                        BluetoothGattCharacteristic.PROPERTY_READ,
+                        BluetoothGattCharacteristic.PERMISSION_READ);
+        mapCharacteristic.setValue(latestMapJson.getBytes(StandardCharsets.UTF_8));
+
         service.addCharacteristic(commandCharacteristic);
         service.addCharacteristic(stateCharacteristic);
+        service.addCharacteristic(mapCharacteristic);
         gattServer.addService(service);
     }
 
@@ -263,13 +277,21 @@ public final class QwrBlePeripheral {
                         int requestId,
                         int offset,
                         BluetoothGattCharacteristic characteristic) {
-                    if (!STATE_CHARACTERISTIC_UUID.equals(characteristic.getUuid().toString())) {
-                        sendGattResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null);
+                    String characteristicUuid = characteristic.getUuid().toString();
+                    if (STATE_CHARACTERISTIC_UUID.equals(characteristicUuid)) {
+                        sendJsonReadResponse(device, requestId, offset, latestStateJson);
                         return;
                     }
 
-                    byte[] value = latestStateJson.getBytes(StandardCharsets.UTF_8);
-                    sendGattResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value);
+                    if (MAP_CHARACTERISTIC_UUID.equals(characteristicUuid)) {
+                        sendJsonReadResponse(device, requestId, offset, latestMapJson);
+                        return;
+                    }
+
+                    {
+                        sendGattResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null);
+                        return;
+                    }
                 }
 
                 @Override
@@ -357,6 +379,22 @@ public final class QwrBlePeripheral {
         if (gattServer != null) {
             gattServer.sendResponse(device, requestId, status, offset, value);
         }
+    }
+
+    private static void sendJsonReadResponse(
+            BluetoothDevice device,
+            int requestId,
+            int offset,
+            String json) {
+        byte[] source = json.getBytes(StandardCharsets.UTF_8);
+        if (offset > source.length) {
+            sendGattResponse(device, requestId, BluetoothGatt.GATT_INVALID_OFFSET, offset, null);
+            return;
+        }
+
+        byte[] value = new byte[source.length - offset];
+        System.arraycopy(source, offset, value, 0, value.length);
+        sendGattResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value);
     }
 
     private static void setStatus(String status) {

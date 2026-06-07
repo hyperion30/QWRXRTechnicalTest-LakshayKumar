@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../widgets/minimap_widget.dart';
-import '../models/obstacle_data.dart';
 import '../models/navigation_command.dart';
 import '../services/bluetooth_service.dart';
 
@@ -23,46 +22,39 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final BluetoothService bluetoothService = BluetoothService();
 
-  final List<ObstacleData> obstacles = [
-    ObstacleData(x: 5, y: 5),
-    ObstacleData(x: 5, y: 6),
-    ObstacleData(x: 5, y: 7),
-
-    ObstacleData(x: 10, y: 3),
-    ObstacleData(x: 11, y: 3),
-
-    ObstacleData(x: 14, y: 12),
-  ];
-
   @override
   void initState() {
     super.initState();
-    bluetoothService.addListener(syncPlayerPositionFromUnity);
+    bluetoothService.addListener(syncUnityState);
   }
 
   @override
   void dispose() {
-    bluetoothService.removeListener(syncPlayerPositionFromUnity);
+    bluetoothService.removeListener(syncUnityState);
     bluetoothService.dispose();
     super.dispose();
   }
 
-  void syncPlayerPositionFromUnity() {
+  void syncUnityState() {
     final nextPlayerX = bluetoothService.playerGridX;
     final nextPlayerY = bluetoothService.playerGridY;
 
     if (nextPlayerX == null || nextPlayerY == null) {
+      if (mounted) {
+        setState(() {});
+      }
+
       return;
     }
 
-    if (nextPlayerX == playerX && nextPlayerY == playerY) {
-      return;
-    }
-
-    setState(() {
+    if (nextPlayerX != playerX || nextPlayerY != playerY) {
       playerX = nextPlayerX;
       playerY = nextPlayerY;
-    });
+    }
+
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> sendDestination() async {
@@ -72,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     NavigationCommand command = NavigationCommand(
       x: destinationX!,
-      y: destinationY!,
+      y: bluetoothService.gridSize - 1 - destinationY!,
     );
 
     String jsonMessage = jsonEncode(command.toJson());
@@ -106,10 +98,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: AspectRatio(
                   aspectRatio: 1,
                   child: MinimapWidget(
-                    gridSize: 20,
+                    gridSize: bluetoothService.gridSize,
                     playerX: playerX,
                     playerY: playerY,
-                    obstacles: obstacles,
+                    obstacles: bluetoothService.obstacles,
                     destinationX: destinationX,
                     destinationY: destinationY,
                     onCellTapped: (x, y) {

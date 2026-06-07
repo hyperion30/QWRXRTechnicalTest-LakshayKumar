@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 
 public class StateSyncManager : MonoBehaviour
@@ -5,6 +6,8 @@ public class StateSyncManager : MonoBehaviour
     public Transform player;
 
     public AndroidBlePeripheral blePeripheral;
+
+    public GridManager gridManager;
 
     private float timer;
 
@@ -14,6 +17,16 @@ public class StateSyncManager : MonoBehaviour
         {
             blePeripheral = FindObjectOfType<AndroidBlePeripheral>();
         }
+
+        if (gridManager == null)
+        {
+            gridManager = FindObjectOfType<GridManager>();
+        }
+    }
+
+    private void Start()
+    {
+        SendMapState();
     }
 
     private void Update()
@@ -57,6 +70,61 @@ public class StateSyncManager : MonoBehaviour
         if (blePeripheral != null)
         {
             blePeripheral.SendState(json);
+        }
+    }
+
+    void SendMapState()
+    {
+        if (gridManager == null)
+        {
+            return;
+        }
+
+        StringBuilder builder =
+            new StringBuilder();
+
+        builder
+            .Append("{\"w\":")
+            .Append(gridManager.GridSizeX)
+            .Append(",\"h\":")
+            .Append(gridManager.GridSizeY)
+            .Append(",\"o\":[");
+
+        bool hasObstacle = false;
+        foreach (Node node in gridManager.GetAllNodes())
+        {
+            if (node.IsWalkable)
+            {
+                continue;
+            }
+
+            if (hasObstacle)
+            {
+                builder.Append(",");
+            }
+
+            builder
+                .Append("[")
+                .Append(node.GridX)
+                .Append(",")
+                .Append(node.GridY)
+                .Append("]");
+
+            hasObstacle = true;
+        }
+
+        builder.Append("]}");
+
+        string json =
+            builder.ToString();
+
+        Debug.Log(
+            "MAP UPDATE: " +
+            json);
+
+        if (blePeripheral != null)
+        {
+            blePeripheral.SendMap(json);
         }
     }
 }

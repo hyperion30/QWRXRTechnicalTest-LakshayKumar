@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart' as fbp;
 
+import '../models/obstacle_data.dart';
 import '../models/position_data.dart';
 
 const String qwrServiceUuid = 'f36a4f6d-8b70-4f7a-9d9f-5b7b2f1b9a10';
@@ -11,6 +12,7 @@ const String qwrCommandCharacteristicUuid =
     '96c4c447-0d7d-4f64-89f4-e4837f973f08';
 const String qwrStateCharacteristicUuid =
     'd1fa9f8f-39d2-4625-92a3-8888f855ec35';
+const String qwrMapCharacteristicUuid = 'c7153b8f-2f74-4a10-9367-41b2b72ddf6d';
 
 class BleDeviceInfo {
   BleDeviceInfo(this.scanResult);
@@ -70,7 +72,11 @@ class BluetoothService extends ChangeNotifier {
   fbp.BluetoothDevice? _connectedDevice;
   fbp.BluetoothCharacteristic? _commandCharacteristic;
   fbp.BluetoothCharacteristic? _stateCharacteristic;
+  fbp.BluetoothCharacteristic? _mapCharacteristic;
   PositionData? _latestPlayerPosition;
+  List<ObstacleData> _obstacles = [];
+  int _gridWidth = 20;
+  int _gridHeight = 20;
   bool _isScanning = false;
   bool _isConnecting = false;
   String _status = 'Bluetooth idle';
@@ -87,13 +93,20 @@ class BluetoothService extends ChangeNotifier {
 
   PositionData? get latestPlayerPosition => _latestPlayerPosition;
 
+  List<ObstacleData> get obstacles => List.unmodifiable(_obstacles);
+
+  int get gridSize => _gridWidth;
+
   int? get playerGridX => _latestPlayerPosition == null
       ? null
       : _latestPlayerPosition!.gridX ?? _worldToGrid(_latestPlayerPosition!.x);
 
   int? get playerGridY => _latestPlayerPosition == null
       ? null
-      : _latestPlayerPosition!.gridY ?? _worldToGrid(_latestPlayerPosition!.z);
+      : _unityYToDisplay(
+          _latestPlayerPosition!.gridY ??
+              _worldToGrid(_latestPlayerPosition!.z),
+        );
 
   String get connectedDeviceName =>
       _connectedDevice?.platformName.isNotEmpty == true
@@ -152,6 +165,7 @@ class BluetoothService extends ChangeNotifier {
           _connectedDevice = null;
           _commandCharacteristic = null;
           _stateCharacteristic = null;
+          _mapCharacteristic = null;
           _stateSubscription?.cancel();
           _stateSubscription = null;
           _setStatus('Disconnected');
@@ -161,6 +175,7 @@ class BluetoothService extends ChangeNotifier {
       final services = await deviceInfo.device.discoverServices();
       _commandCharacteristic = _findCommandCharacteristic(services);
       _stateCharacteristic = _findStateCharacteristic(services);
+      _mapCharacteristic = _findMapCharacteristic(services);
 
       if (_commandCharacteristic == null) {
         await deviceInfo.device.disconnect();
@@ -169,6 +184,7 @@ class BluetoothService extends ChangeNotifier {
         return;
       }
 
+      await _readMapSnapshot();
       await _subscribeToStateUpdates();
 
       _setStatus('Connected to ${deviceInfo.name}');
@@ -176,6 +192,7 @@ class BluetoothService extends ChangeNotifier {
       _connectedDevice = null;
       _commandCharacteristic = null;
       _stateCharacteristic = null;
+      _mapCharacteristic = null;
       _stateSubscription?.cancel();
       _stateSubscription = null;
       _setStatus('Connection failed: $error');
@@ -195,6 +212,7 @@ class BluetoothService extends ChangeNotifier {
     _connectedDevice = null;
     _commandCharacteristic = null;
     _stateCharacteristic = null;
+    _mapCharacteristic = null;
     await _stateSubscription?.cancel();
     _stateSubscription = null;
     _setStatus('Disconnected');
@@ -233,6 +251,12 @@ class BluetoothService extends ChangeNotifier {
     return _findCharacteristic(services, qwrStateCharacteristicUuid);
   }
 
+  fbp.BluetoothCharacteristic? _findMapCharacteristic(
+    List<fbp.BluetoothService> services,
+  ) {
+    return _findCharacteristic(services, qwrMapCharacteristicUuid);
+  }
+
   fbp.BluetoothCharacteristic? _findCharacteristic(
     List<fbp.BluetoothService> services,
     String characteristicUuid,
@@ -252,6 +276,19 @@ class BluetoothService extends ChangeNotifier {
     }
 
     return null;
+  }
+
+  Future<void> _readMapSnapshot() async {
+    final characteristic = _mapCharacteristic;
+    if (characteristic == null || !characteristic.properties.read) {
+      return;
+    }
+
+    try {
+      _handleMapSnapshot(await characteristic.read());
+    } catch (error) {
+      _setStatus('Map read failed: $error');
+    }
   }
 
   Future<void> _subscribeToStateUpdates() async {
@@ -293,6 +330,45 @@ class BluetoothService extends ChangeNotifier {
     }
   }
 
+  void _handleMapSnapshot(List<int> value) {
+    if (value.isEmpty) {
+      return;
+    }
+
+    final decoded = jsonDecode(utf8.decode(value));
+    if (decoded is! Map<String, dynamic>) {
+      return;
+    }
+
+    final width = (decoded['w'] as num?)?.toInt() ?? 20;
+    final height = (decoded['h'] as num?)?.toInt() ?? 20;
+    final rawObstacles = decoded['o'];
+
+    final parsedObstacles = <ObstacleData>[];
+    if (rawObstacles is List) {
+      for (final rawObstacle in rawObstacles) {
+        if (rawObstacle is! List || rawObstacle.length < 2) {
+          continue;
+        }
+
+        final x = rawObstacle[0];
+        final y = rawObstacle[1];
+        if (x is! num || y is! num) {
+          continue;
+        }
+
+        parsedObstacles.add(
+          ObstacleData(x: x.toInt(), y: height - 1 - y.toInt()),
+        );
+      }
+    }
+
+    _gridWidth = width;
+    _gridHeight = height;
+    _obstacles = parsedObstacles;
+    notifyListeners();
+  }
+
   void _handleScanResults(List<fbp.ScanResult> results) {
     _devices
       ..clear()
@@ -321,6 +397,10 @@ class BluetoothService extends ChangeNotifier {
 
   int _worldToGrid(double coordinate) {
     return (coordinate + 10).round().clamp(0, 19).toInt();
+  }
+
+  int _unityYToDisplay(int unityY) {
+    return (_gridHeight - 1 - unityY).clamp(0, _gridHeight - 1).toInt();
   }
 
   @override

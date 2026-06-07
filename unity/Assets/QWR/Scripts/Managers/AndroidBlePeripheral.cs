@@ -8,6 +8,7 @@ public class AndroidBlePeripheral : MonoBehaviour
 
     AndroidJavaClass peripheralClass;
     string lastStatus;
+    string pendingMapJson;
     float nextStartRetryTime;
     bool advertisingStarted;
 
@@ -87,6 +88,13 @@ public class AndroidBlePeripheral : MonoBehaviour
         peripheralClass.CallStatic(
             "start",
             activity);
+        if (!string.IsNullOrEmpty(pendingMapJson))
+        {
+            peripheralClass.CallStatic(
+                "updateMap",
+                pendingMapJson);
+        }
+
         nextStartRetryTime = Time.realtimeSinceStartup + 1f;
 #else
         Debug.Log("QWR BLE peripheral starts only in Android player builds.");
@@ -106,6 +114,24 @@ public class AndroidBlePeripheral : MonoBehaviour
             json);
 #else
         Debug.Log("QWR BLE state update: " + json);
+#endif
+    }
+
+    public void SendMap(string json)
+    {
+        pendingMapJson = json;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (peripheralClass == null || string.IsNullOrEmpty(json))
+        {
+            return;
+        }
+
+        peripheralClass.CallStatic(
+            "updateMap",
+            json);
+#else
+        Debug.Log("QWR BLE map update: " + json);
 #endif
     }
 
