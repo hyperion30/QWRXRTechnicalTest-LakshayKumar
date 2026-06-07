@@ -48,20 +48,17 @@ public class StateSyncManager : MonoBehaviour
 
     void SendPlayerState()
     {
-        int gridX =
-            Mathf.Clamp(
-                Mathf.RoundToInt(player.position.x + 10f),
-                0,
-                19);
+        if (gridManager == null)
+        {
+            return;
+        }
 
-        int gridY =
-            Mathf.Clamp(
-                Mathf.RoundToInt(player.position.z + 10f),
-                0,
-                19);
+        Vector2Int playerCell =
+            gridManager.GridPositionFromWorld(
+                player.position);
 
         string json =
-            "{\"gx\":" + gridX + ",\"gy\":" + gridY + "}";
+            "{\"gx\":" + playerCell.x + ",\"gy\":" + playerCell.y + "}";
 
         Debug.Log(
             "STATE UPDATE: " +

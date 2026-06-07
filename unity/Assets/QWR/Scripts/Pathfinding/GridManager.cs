@@ -91,6 +91,40 @@ public class GridManager : MonoBehaviour
         return grid[x, y];
     }
 
+    public Node NodeFromGridPosition(int x, int y)
+    {
+        int clampedX =
+            Mathf.Clamp(
+                x,
+                0,
+                gridSizeX - 1);
+
+        int clampedY =
+            Mathf.Clamp(
+                y,
+                0,
+                gridSizeY - 1);
+
+        return grid[clampedX, clampedY];
+    }
+
+    public Vector3 WorldFromGridPosition(int x, int y)
+    {
+        return NodeFromGridPosition(
+            x,
+            y).WorldPosition;
+    }
+
+    public Vector2Int GridPositionFromWorld(Vector3 worldPosition)
+    {
+        Node node =
+            NodeFromWorldPoint(worldPosition);
+
+        return new Vector2Int(
+            node.GridX,
+            node.GridY);
+    }
+
     public List<Node> GetNeighbours(Node node)
     {
         List<Node> neighbours = new List<Node>();

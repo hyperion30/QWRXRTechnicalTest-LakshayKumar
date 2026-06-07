@@ -8,6 +8,16 @@ public class BluetoothManager : MonoBehaviour
 
     public CharacterMover characterMover;
 
+    public GridManager gridManager;
+
+    private void Awake()
+    {
+        if (gridManager == null)
+        {
+            gridManager = FindObjectOfType<GridManager>();
+        }
+    }
+
     public void ReceiveMessage(string json)
     {
         Debug.Log(
@@ -33,10 +43,30 @@ public class BluetoothManager : MonoBehaviour
             return;
         }
 
-        Vector3 targetWorldPosition =
-            GridToWorld(
+        if (gridManager == null)
+        {
+            Debug.LogError(
+                "GridManager missing");
+
+            return;
+        }
+
+        Node targetNode =
+            gridManager.NodeFromGridPosition(
                 command.x,
                 command.y);
+
+        if (!targetNode.IsWalkable)
+        {
+            Debug.LogWarning(
+                $"Destination cell is blocked: " +
+                $"({command.x}, {command.y})");
+
+            return;
+        }
+
+        Vector3 targetWorldPosition =
+            targetNode.WorldPosition;
 
         Debug.Log(
             $"Target World Position: " +
@@ -59,15 +89,5 @@ public class BluetoothManager : MonoBehaviour
 
         characterMover.MoveAlongPath(
             path);
-    }
-
-    Vector3 GridToWorld(
-        int x,
-        int y)
-    {
-        return new Vector3(
-            x - 10f,
-            0f,
-            y - 10f);
     }
 }
